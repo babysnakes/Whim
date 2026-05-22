@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using NSubstitute;
 using Whim.TestUtils;
 using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
 using Xunit;
 
 namespace Whim.FloatingWindow.Tests;
@@ -29,7 +30,7 @@ public class FloatingUtilsTests
 	[Theory, AutoSubstituteData<StoreCustomization>]
 	public void UpdateWindowRectangle_NoMonitorForWindow(IContext ctx)
 	{
-		// Given a window with a rectangle, but no monitor
+		// Given a window with a rectangle, but no workspace mapping and no physical monitor found
 		IWindow window = StoreTestUtils.CreateWindow((HWND)1);
 		ctx.NativeManager.DwmGetWindowRectangle(window.Handle).Returns(new Rectangle<int>());
 
@@ -40,8 +41,37 @@ public class FloatingUtilsTests
 			window
 		);
 
-		// Then the result should be null
+		// Then the result should be null (both workspace-based and point-based monitor lookups fail)
 		Assert.Null(result);
+	}
+
+	[Theory, AutoSubstituteData<StoreCustomization>]
+	internal void UpdateWindowRectangle_FallsBackToMonitorAtPoint(
+		IContext ctx,
+		IInternalContext internalCtx,
+		MutableRootSector root
+	)
+	{
+		// Given a window with a rectangle, but no workspace mapping — monitor found via physical position
+		IWindow window = StoreTestUtils.CreateWindow((HWND)1);
+		IMonitor monitor = StoreTestUtils.CreateMonitor((HMONITOR)123);
+
+		ctx.NativeManager.DwmGetWindowRectangle(window.Handle).Returns(new Rectangle<int>(0, 0, 100, 100));
+
+		// Add the monitor to the sector without mapping window → workspace → monitor
+		StoreTestUtils.AddMonitorsToSector(root, monitor);
+		StoreTestUtils.SetupMonitorAtPoint(internalCtx, root, monitor);
+
+		// When we update the rectangle
+		var result = FloatingUtils.UpdateWindowRectangle(
+			ctx,
+			ImmutableDictionary<IWindow, IRectangle<double>>.Empty,
+			window
+		);
+
+		// Then the window should be registered using the physical monitor as fallback
+		Assert.NotNull(result);
+		Assert.Contains(window, result!.Keys);
 	}
 
 	[Theory, AutoSubstituteData<StoreCustomization>]

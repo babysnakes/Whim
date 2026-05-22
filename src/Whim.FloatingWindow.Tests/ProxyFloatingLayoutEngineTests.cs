@@ -74,7 +74,8 @@ public class ProxyFloatingLayoutEngine_AddWindowTests
 	[Theory, AutoSubstituteData<StoreCustomization>]
 	internal void AddNewWindow_FailUpdate(IContext ctx, IFloatingWindowPlugin plugin, ILayoutEngine innerLayoutEngine)
 	{
-		// GIVEN an existing window which is marked as floating in the plugin
+		// GIVEN a window which is marked as floating in the plugin, but UpdateWindowRectangle fails
+		// (no DwmGetWindowRectangle or monitor set up)
 		IWindow window = StoreTestUtils.CreateWindow((HWND)1);
 
 		plugin.FloatingWindows.Returns(_ => new HashSet<HWND> { window.Handle });
@@ -85,12 +86,13 @@ public class ProxyFloatingLayoutEngine_AddWindowTests
 		// WHEN adding the window again
 		ProxyFloatingLayoutEngine result = (ProxyFloatingLayoutEngine)proxy.AddWindow(window);
 
-		// THEN the window should remain floating.
-		Assert.NotSame(proxy, result);
-		Assert.NotSame(sut, result);
+		// THEN the engine is unchanged — window stays floating per plugin, not pushed to inner engine.
+		Assert.Same(sut, proxy);
+		Assert.Same(proxy, result);
 
 		Assert.Empty(proxy.FloatingWindowRects);
 		Assert.Empty(result.FloatingWindowRects);
+		innerLayoutEngine.DidNotReceive().AddWindow(window);
 	}
 
 	[Theory, AutoSubstituteData<StoreCustomization>]
@@ -811,32 +813,29 @@ public class ProxyFloatingLayoutEngine_FocusWindowInDirectionTests
 		MutableRootSector root
 	)
 	{
-		// GIVEN a window which is floating
-		IWindow window1 = ProxyFloatingLayoutEngineUtils.SetupUpdateInner(ctx, root);
-		IWindow window2 = StoreTestUtils.CreateWindow((HWND)2);
+		// GIVEN a floating window
+		IWindow window = ProxyFloatingLayoutEngineUtils.SetupUpdateInner(ctx, root);
 
-		// (set up the inner layout engine)
+		// (set up the inner layout engine to not return any window)
 		innerLayoutEngine.GetFirstWindow().Returns((IWindow?)null);
 		innerLayoutEngine.RemoveWindow(Arg.Any<IWindow>()).Returns(innerLayoutEngine);
 
 		// (mark the window as floating)
-		plugin.FloatingWindows.Returns(_ => new HashSet<HWND> { window1.Handle, window2.Handle });
+		plugin.FloatingWindows.Returns(_ => new HashSet<HWND> { window.Handle });
 
 		// (set up the sut)
 		ProxyFloatingLayoutEngine sut = new(ctx, plugin, innerLayoutEngine);
-		ProxyFloatingLayoutEngine proxy = (ProxyFloatingLayoutEngine)sut.AddWindow(window1);
-		ProxyFloatingLayoutEngine proxy2 = (ProxyFloatingLayoutEngine)proxy.AddWindow(window2);
+		ProxyFloatingLayoutEngine proxy = (ProxyFloatingLayoutEngine)sut.AddWindow(window);
 
-		// WHEN focusing the window
-		ILayoutEngine result = proxy.FocusWindowInDirection(Direction.Up, window2);
+		// WHEN focusing the floating window
+		ILayoutEngine result = proxy.FocusWindowInDirection(Direction.Up, window);
 
-		// THEN the window should be focused in the proxy.
+		// THEN FocusWindowInDirection is a no-op (returns same engine) but calls Focus on the first window.
 		Assert.NotSame(sut, proxy);
-		Assert.NotSame(proxy, proxy2);
-		Assert.NotSame(proxy2, result);
+		Assert.Same(proxy, result);
 
-		innerLayoutEngine.DidNotReceive().FocusWindowInDirection(Direction.Up, window1);
-		window1.Received(1).Focus();
+		innerLayoutEngine.DidNotReceive().FocusWindowInDirection(Direction.Up, window);
+		window.Received(1).Focus();
 	}
 }
 
@@ -877,11 +876,17 @@ public class ProxyFloatingLayoutEngine_SwapWindowInDirectionTests
 		MutableRootSector root
 	)
 	{
-		// GIVEN a window which is floating
-		IWindow window1 = ProxyFloatingLayoutEngineUtils.SetupUpdateInner(ctx, root);
+		// GIVEN two floating windows properly set up
+		(IMonitor monitor, Workspace workspace, IWindow window1) = ProxyFloatingLayoutEngineUtils.Create(ctx);
 		IWindow window2 = StoreTestUtils.CreateWindow((HWND)2);
 
-		// (mark the window as floating)
+		monitor.WorkingArea.Returns(new Rectangle<int>(0, 0, 100, 100));
+		ctx.NativeManager.DwmGetWindowRectangle(window1.Handle).Returns(new Rectangle<int>(0, 0, 10, 10));
+		ctx.NativeManager.DwmGetWindowRectangle(window2.Handle).Returns(new Rectangle<int>(0, 0, 10, 10));
+		StoreTestUtils.PopulateThreeWayMap(root, monitor, workspace, window1);
+		StoreTestUtils.PopulateThreeWayMap(root, monitor, workspace, window2);
+
+		// (mark both windows as floating)
 		plugin.FloatingWindows.Returns(_ => new HashSet<HWND> { window1.Handle, window2.Handle });
 
 		// (set up the sut)
@@ -889,13 +894,13 @@ public class ProxyFloatingLayoutEngine_SwapWindowInDirectionTests
 		ProxyFloatingLayoutEngine proxy = (ProxyFloatingLayoutEngine)sut.AddWindow(window1);
 		ProxyFloatingLayoutEngine proxy2 = (ProxyFloatingLayoutEngine)proxy.AddWindow(window2);
 
-		// WHEN swapping the window
-		ILayoutEngine result = proxy.SwapWindowInDirection(Direction.Up, window2);
+		// WHEN swapping window2
+		ILayoutEngine result = proxy2.SwapWindowInDirection(Direction.Up, window2);
 
-		// THEN the window should be swapped in the proxy.
+		// THEN swapping is a no-op for floating windows.
 		Assert.NotSame(sut, proxy);
 		Assert.NotSame(proxy, proxy2);
-		Assert.Same(proxy, result);
+		Assert.Same(proxy2, result);
 
 		innerLayoutEngine.DidNotReceive().SwapWindowInDirection(Direction.Up, window1);
 	}

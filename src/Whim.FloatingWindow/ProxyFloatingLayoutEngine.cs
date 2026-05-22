@@ -110,6 +110,7 @@ public record ProxyFloatingLayoutEngine : BaseProxyLayoutEngine
 			{
 				return newEngine;
 			}
+			return this;
 		}
 
 		return UpdateInner(InnerLayoutEngine.AddWindow(window), window);
@@ -140,6 +141,7 @@ public record ProxyFloatingLayoutEngine : BaseProxyLayoutEngine
 			{
 				return newEngine;
 			}
+			return this;
 		}
 
 		return UpdateInner(InnerLayoutEngine.MoveWindowToPoint(window, point), window);
@@ -156,6 +158,7 @@ public record ProxyFloatingLayoutEngine : BaseProxyLayoutEngine
 			{
 				return newEngine;
 			}
+			return this;
 		}
 
 		return UpdateInner(InnerLayoutEngine.MoveWindowEdgesInDirection(edge, deltas, window), window);

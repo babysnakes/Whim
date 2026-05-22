@@ -31,8 +31,15 @@ internal static class FloatingUtils
 		Result<IMonitor> newMonitorResult = context.Store.Pick(Pickers.PickMonitorByWindow(window.Handle));
 		if (!newMonitorResult.TryGet(out IMonitor newMonitor))
 		{
-			Logger.Error($"Could not obtain monitor for floating window {window}");
-			return null;
+			// The workspace the window belongs to may not yet be assigned to a monitor (e.g., during
+			// startup before workspaces are activated, or when routed to an off-screen workspace).
+			// Fall back to the monitor the window is physically on.
+			newMonitorResult = context.Store.Pick(Pickers.PickMonitorAtPoint(newActualRectangle.Center));
+			if (!newMonitorResult.TryGet(out newMonitor))
+			{
+				Logger.Error($"Could not obtain monitor for floating window {window}");
+				return null;
+			}
 		}
 
 		// Try get the old rectangle.

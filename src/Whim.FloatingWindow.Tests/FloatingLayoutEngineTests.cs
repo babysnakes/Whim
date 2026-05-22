@@ -39,16 +39,16 @@ public class FloatingLayoutEngineTests
 	[Theory, AutoSubstituteData<FloatingWindowCustomization>]
 	public void AddWindow_UntrackedWindow(IContext context)
 	{
-		// Given a window which isn't tracked by the store
+		// Given a window which isn't in the workspace map — physical monitor fallback is used
 		IWindow window = Substitute.For<IWindow>();
 		ILayoutEngine engine = new FloatingLayoutEngine(context, identity);
 
 		// When
 		ILayoutEngine newLayoutEngine = engine.AddWindow(window);
 
-		// Then
+		// Then — window is added via the physical-monitor fallback (FloatingWindowCustomization sets up MonitorFromPoint)
 		Assert.Equal(0, engine.Count);
-		Assert.Same(engine, newLayoutEngine);
+		Assert.Equal(1, newLayoutEngine.Count);
 	}
 
 	[Theory, AutoSubstituteData<FloatingWindowCustomization>]
